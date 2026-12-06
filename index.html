@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PREAscore ao Vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Tela única: tudo cabe na janela, sem rolagem. As linhas encolhem para caber.
+   Identidade: placar de transmissão esportiva — fundo preto, tipografia condensada
+   nos números (Teko), texto de apoio em Inter, cartões retos e cores sólidas em vez
+   de "pills" pastel. Dourado = marca/destaque. Vermelho = gol e alerta ao vivo. */
+:root{
+  --bg:#000000;
+  --panel:#0a0a0a;
+  --panel2:#111111;
+  --line:#242424;
+  --text:#f2f2f0;
+  --muted:#8a8a8a;
+  --gold:#f2b705;
+  --crimson:#ff3b30;
+  --win:#2ecc71;
+  --draw:#f2b705;
+  --lose:#ff5c5c;
+  --ink:#070707;
+  --font-d:'Teko',"Arial Narrow",sans-serif;
+  --font-b:'Inter',system-ui,-apple-system,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{height:100vh;overflow:hidden;display:flex;flex-direction:column;color:var(--text);font-family:var(--font-b);background:var(--bg)}
+@keyframes pulse{50%{opacity:.3}}
+@keyframes goalFlash{50%{background:rgba(255,59,48,.22)}}
+@keyframes toastIn{from{transform:translateX(24px);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes shrink{from{width:100%}to{width:0%}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* barra superior */
+.topbar{flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:8px 16px;border-bottom:2px solid var(--gold);background:#000}
+.brand{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pmark{flex:0 0 auto;display:block}
+.brand .wd{font-family:var(--font-d);font-weight:600;font-size:26px;line-height:1;letter-spacing:.3px;color:var(--text)}
+.brand .wd2{font-weight:500;color:var(--gold)}
+.brand .tag{align-self:baseline;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:3px;background:var(--panel2);border:1px solid var(--line);font-size:12px;font-weight:600;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:#4a4a4a}
+.dot.on{background:var(--crimson);box-shadow:0 0 7px var(--crimson);animation:pulse 1.2s infinite}
+.upd{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.upd.off{color:var(--crimson)}
+.controls{margin-left:auto;display:flex;align-items:center;gap:8px}
+.controls select,.controls input,.controls button{height:30px;border-radius:3px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:13px;padding:0 9px;color-scheme:dark}
+.controls button{cursor:pointer;font-weight:600}
+.controls button:hover,.controls select:hover,.controls input:hover{border-color:var(--gold)}
+.controls button.active{border-color:var(--gold);color:var(--gold)}
+.src{font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* duas colunas lado a lado */
+.main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;padding:10px 12px 12px}
+.panel{min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.phead{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line);min-height:36px}
+.phead h2{margin:0;font-family:var(--font-d);font-size:19px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--text)}
+.phead .sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg{margin:auto;padding:20px;color:var(--muted);font-size:14px;text-align:center}
+
+/* jogos */
+.mlist{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:5px;padding:6px}
+.match{flex:1 1 0;min-height:0;max-height:76px;display:grid;grid-template-columns:4.4em minmax(0,1fr) 4.8em minmax(0,1fr);align-items:center;column-gap:10px;padding:0 12px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid transparent;font-size:clamp(12px,1.7vh,16px);overflow:hidden}
+.match.live{border-left-color:var(--crimson)}
+.match.goal{animation:goalFlash .7s ease-in-out 8}
+.st{justify-self:start;font-family:var(--font-b);font-size:.72em;font-weight:800;letter-spacing:.04em;padding:3px 7px;border-radius:3px;white-space:nowrap;background:#1c1c1c;color:var(--muted);text-transform:uppercase;font-variant-numeric:tabular-nums}
+.st.live{background:var(--crimson);color:#fff}
+.st.fin{background:#2a2a2a;color:#c9c9c9}
+.tm{display:flex;align-items:center;gap:.5em;min-width:0;font-weight:600}
+.tm.h{justify-content:flex-end;text-align:right}
+.tm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm img{width:1.5em;height:1.5em;object-fit:contain;flex:0 0 auto}
+.sc{text-align:center;font-family:var(--font-d);font-weight:600;font-size:1.7em;line-height:1;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc i{font-style:normal;font-weight:400;color:var(--muted);font-size:.6em;margin:0 .25em}
+.sc.pre{font-size:1.1em;font-weight:600;color:var(--muted);font-family:var(--font-b)}
+.gtag{flex:0 0 auto;font-size:.66em;font-weight:800;letter-spacing:.03em;color:#fff;background:var(--crimson);border-radius:3px;padding:1px 5px;text-transform:uppercase}
+
+/* classificação */
+.tbl{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:2px 6px 6px;font-size:clamp(11px,1.6vh,15px)}
+.tr{display:grid;grid-template-columns:2.1em 1.9em minmax(0,1fr) 2.6em 2.2em 2.2em 2.2em 2.2em 2.4em 2.4em 2.7em;align-items:center;column-gap:3px;padding:0 8px;font-variant-numeric:tabular-nums}
+.th{flex:0 0 auto;height:2em;border-bottom:1px solid var(--line);color:var(--muted);font-weight:700}
+.th>div{font-size:.72em;text-align:center;letter-spacing:.04em;text-transform:uppercase}
+.th>.tl{text-align:left}
+.tbody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.trow{flex:1 1 0;min-height:0;max-height:44px;border-left:3px solid transparent}
+.trow:nth-child(even){background:rgba(255,255,255,.025)}
+.trow.goal{animation:goalFlash .7s ease-in-out 8}
+.n{text-align:center}
+.pos{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:3px;font-family:var(--font-d);font-size:1em;font-weight:600;background:#1c1c1c;color:var(--text)}
+.dl{font-size:.68em;font-weight:800;text-align:center;white-space:nowrap}
+.dl.up{color:var(--win)}
+.dl.dn{color:var(--lose)}
+.team{display:flex;align-items:center;gap:.5em;min-width:0}
+.team img{width:1.3em;height:1.3em;object-fit:contain;flex:0 0 auto}
+.team .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lv{flex:0 0 auto;display:inline-flex;align-items:center;font-family:var(--font-d);font-size:.95em;font-weight:600;padding:0 5px;border-radius:3px;color:#fff;background:#4a4a4a}
+.lv.w{background:var(--win);color:var(--ink)}
+.lv.d{background:#4a4a4a}
+.lv.l{background:var(--crimson)}
+.pts{font-family:var(--font-d);font-weight:600;font-size:1.15em;color:var(--gold)}
+.n.win{color:rgba(46,204,113,.65)}
+.n.draw{color:rgba(170,170,170,.7)}
+.n.lose{color:rgba(255,92,92,.65)}
+.legend{display:flex;gap:10px;overflow:hidden}
+.legend span{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}
+.legend b{width:8px;height:8px;border-radius:2px}
+
+/* alertas ao vivo */
+.alerts{position:fixed;top:14px;right:14px;z-index:50;display:flex;flex-direction:column;gap:8px;width:280px;pointer-events:none}
+.toast{pointer-events:auto;position:relative;overflow:hidden;background:#0d0d0d;border:1px solid var(--line);border-left:4px solid var(--gold);padding:9px 12px;animation:toastIn .25s ease-out;cursor:pointer}
+.toast.gol{border-left-color:var(--crimson)}
+.toast.fim{border-left-color:#888}
+.toast .tt{font-family:var(--font-d);font-size:17px;font-weight:600;letter-spacing:.2px;color:var(--text);line-height:1.1}
+.toast .dd{font-size:11.5px;color:var(--muted);margin-top:2px}
+.toast .bar{position:absolute;left:0;bottom:0;height:2px;background:var(--gold);animation:shrink linear forwards}
+.toast.gol .bar{background:var(--crimson)}
+
+/* telas estreitas (celular): empilha e deixa rolar */
+@media (max-width:900px){
+  body{height:auto;min-height:100vh;overflow:auto}
+  .topbar{flex-wrap:wrap}
+  .controls{margin-left:0;flex-wrap:wrap}
+  .main{grid-template-columns:minmax(0,1fr)}
+  .match{flex:0 0 58px}
+  .trow{flex:0 0 32px}
+  .alerts{width:calc(100% - 28px);max-width:320px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="pmark" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#f2b705" stroke-width="3"/>
+      <ellipse cx="35" cy="37" rx="17" ry="11.5" fill="#f2f2f0"/>
+      <circle cx="18" cy="28" r="9.5" fill="#f2f2f0"/>
+      <circle cx="12.5" cy="20.5" r="3.4" fill="#f2f2f0"/>
+      <circle cx="21.5" cy="19.5" r="3.4" fill="#f2f2f0"/>
+      <circle cx="12.5" cy="20.5" r="1.4" fill="#0a0a0a"/>
+      <circle cx="21.5" cy="19.5" r="1.4" fill="#0a0a0a"/>
+      <circle cx="14.5" cy="27" r="1.7" fill="#0a0a0a"/>
+      <circle cx="9.5" cy="29.5" r="1.5" fill="#0a0a0a"/>
+      <rect x="26" y="46" width="5" height="7" rx="2.2" fill="#f2f2f0"/>
+      <rect x="42" y="47" width="5" height="7" rx="2.2" fill="#f2f2f0"/>
+      <circle cx="49" cy="49" r="6" fill="#f2f2f0"/>
+      <path d="M49 44.3 L52 46.6 L50.8 50.2 L47.2 50.2 L46 46.6 Z" fill="#0a0a0a"/>
+    </svg>
+    <span class="wd">PREA<span class="wd2">score</span></span><span class="tag">ao vivo</span>
+  </div>
+  <span class="pill"><span class="dot" id="liveDot"></span><span id="liveCount">0 jogos ao vivo</span></span>
+  <span class="upd" id="lastUpdate">conectando…</span>
+  <div class="controls">
+    <span class="src">ESPN · 1s</span>
+    <select id="league" aria-label="Competição">
+      <optgroup label="Brasil">
+        <option value="bra.1">Brasileirão Série A</option>
+        <option value="bra.2">Brasileirão Série B</option>
+      </optgroup>
+      <optgroup label="Europa">
+        <option value="eng.1">Premier League</option>
+        <option value="esp.1">La Liga</option>
+        <option value="ita.1">Serie A</option>
+        <option value="ger.1">Bundesliga</option>
+        <option value="fra.1">Ligue 1</option>
+        <option value="por.1">Primeira Liga</option>
+      </optgroup>
+      <optgroup label="Internacional">
+        <option value="uefa.champions">Champions League</option>
+        <option value="uefa.europa">Europa League</option>
+        <option value="conmebol.libertadores">Copa Libertadores</option>
+        <option value="conmebol.sudamericana">Copa Sul-Americana</option>
+      </optgroup>
+    </select>
+    <input type="date" id="dateInput" aria-label="Data dos jogos">
+    <button type="button" id="todayBtn">Hoje</button>
+    <button type="button" id="soundBtn" aria-label="Som dos alertas" title="Som dos alertas">🔕</button>
+  </div>
+</header>
+
+<main class="main">
+  <section class="panel">
+    <div class="phead"><h2>Jogos</h2><span class="sub" id="matchesSub"></span></div>
+    <div class="mlist" id="matchesBody"><div class="msg">Carregando jogos…</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="phead"><h2>Classificação ao vivo</h2><div class="legend" id="legend"></div></div>
+    <div class="tbl">
+      <div class="tr th"><div>#</div><div></div><div class="tl">Time</div><div>P</div><div>J</div><div>V</div><div>E</div><div>D</div><div>GP</div><div>GC</div><div>SG</div></div>
+      <div class="tbody" id="tableBody"><div class="msg">Carregando tabela…</div></div>
+    </div>
+  </section>
+</main>
+
+<div class="alerts" id="alerts" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const leagueEl = $('league'), dateEl = $('dateInput'), todayBtn = $('todayBtn'), soundBtn = $('soundBtn');
+  const matchesBody = $('matchesBody'), matchesSub = $('matchesSub');
+  const tableBody = $('tableBody'), legendEl = $('legend');
+  const liveCountEl = $('liveCount'), liveDotEl = $('liveDot'), updEl = $('lastUpdate');
+  const alertsEl = $('alerts');
+
+  const SCORE_MS = 1000;        // placares + tabela ao vivo: a cada 1 segundo
+  const STAND_MS = 10000;       // tabela oficial (base) da ESPN
+  const OTHER_DATE_MS = 30000;  // quando você escolhe outra data (jogos que não são de hoje)
+  const GOAL_MS = 15000;        // quanto tempo o destaque de GOL fica piscando
+
+  const S = {
+    league: 'bra.1',
+    todayISO: espnTodayISO(),
+    todayEvents: [], todayLoaded: false,
+    dateEvents: [], dateKey: null, dateFetchedAt: 0,
+    base: null, baseLeague: null, zoneByPos: {}, legend: [],
+    gpPre: {}, prevScores: {}, goalUntil: {}, matchState: {},
+    sound: false,
+    lastOk: 0, fails: 0, standAttempt: 0
+  };
+
+  // ---------- utilidades ----------
+  function espnTodayISO(){
+    // A ESPN agrupa os jogos pelo dia no horário de Nova York, então "hoje" inclui os jogos da noite.
+    try{
+      return new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+    }catch(e){
+      const d = new Date();
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+  }
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function safeGet(k, f){ try{ const v = localStorage.getItem(k); return v === null ? f : v; }catch(e){ return f; } }
+  function safeSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+  const sbUrl = (lg, iso) => `https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${iso.replace(/-/g, '')}`;
+  const standUrl = lg => `https://site.api.espn.com/apis/v2/sports/soccer/${lg}/standings`;
+
+  async function getJSON(url){
+    try{
+      const r = await fetch(url, {cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    }catch(e){
+      const r2 = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(url), {cache:'no-store'});
+      if(!r2.ok) throw new Error('proxy HTTP ' + r2.status);
+      return await r2.json();
+    }
+  }
+
+  // ---------- tabela oficial (base) ----------
+  function statVal(stats, name){
+    const lower = name.toLowerCase();
+    const s = (stats || []).find(x => x && (x.name === name || x.type === lower));
+    if(!s) return 0;
+    const v = Number(s.value);
+    return isFinite(v) ? v : 0;
+  }
+  // Critérios do Brasileirão: pontos, vitórias, saldo, gols pró; empate restante segue a ordem oficial.
+  function cmpLive(a, b){
+    return (b.pts - a.pts) || (b.w - a.w) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf) || (a.basePos - b.basePos);
+  }
+  function parseStandings(data){
+    const node = (data && data.children && data.children[0] && data.children[0].standings) || (data && data.standings) || null;
+    const entries = (node && node.entries) || [];
+    const rows = entries.map(en => {
+      const t = en.team || {}, st = en.stats || [];
+      return {
+        id: String(t.id),
+        name: t.shortDisplayName || t.displayName || t.name || '?',
+        logo: (t.logos && t.logos[0] && t.logos[0].href) || t.logo || '',
+        rank: statVal(st, 'rank'),
+        gp: statVal(st, 'gamesPlayed'), w: statVal(st, 'wins'), d: statVal(st, 'ties'), l: statVal(st, 'losses'),
+        gf: statVal(st, 'pointsFor'), ga: statVal(st, 'pointsAgainst'), pts: statVal(st, 'points'),
+        note: en.note || null
+      };
+    });
+    rows.sort((a, b) => ((a.rank || 999) - (b.rank || 999)) || (b.pts - a.pts) || (b.w - a.w) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf));
+    rows.forEach((r, i) => { r.basePos = i + 1; });
+    return rows;
+  }
+  // Zonas por posição — esquema definido por você (substitui a zona oficial da ESPN).
+  const CUSTOM_ZONES = [
+    {from:1, to:5, color:'#1fae55', label:'Libertadores'},
+    {from:6, to:7, color:'#8fe8ae', label:'Pré-Libertadores'},
+    {from:8, to:13, color:'#2f7dff', label:'Sul-Americana'},
+    {from:17, to:20, color:'#ff5c5c', label:'Rebaixamento'}
+  ];
+  const GREMIO_ZONE = CUSTOM_ZONES[0]; // Grêmio aparece sempre na zona de Libertadores (só no Brasileirão)
+  function normName(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  const isGremio = name => normName(name).includes('gremio');
+  // Nas outras ligas usamos a zona oficial que a própria ESPN manda (Champions, rebaixamento, etc.)
+  function zoneLabelGeneric(desc){
+    const d = String(desc || '').toLowerCase();
+    if(d.includes('champions league')) return 'Champions League';
+    if(d.includes('conference league')) return 'Conference League';
+    if(d.includes('europa league')) return 'Europa League';
+    if(d.includes('libertadores')) return /qualif|prelim|play/.test(d) ? 'Pré-Libertadores' : 'Libertadores';
+    if(d.includes('sudamericana') || d.includes('sul-americana')) return 'Sul-Americana';
+    if(d.includes('releg') || d.includes('rebaix')) return 'Rebaixamento';
+    if(d.includes('promotion') && d.includes('play')) return 'Playoff de acesso';
+    if(d.includes('promotion') || d.includes('acesso')) return 'Acesso';
+    if(d.includes('qualif')) return 'Qualificação';
+    return desc || '';
+  }
+  function buildZones(rows, league){
+    if(league === 'bra.1' || league === 'bra.2'){
+      const zoneByPos = {};
+      CUSTOM_ZONES.forEach(z => { for(let p = z.from; p <= z.to; p++) zoneByPos[p] = {color:z.color, label:z.label}; });
+      const legend = CUSTOM_ZONES.map(z => ({color:z.color, label:z.label}));
+      return {zoneByPos, legend};
+    }
+    const zoneByPos = {}, legend = [], seen = new Set();
+    (rows || []).forEach(r => {
+      const n = r.note;
+      if(n && n.color){
+        const color = String(n.color).startsWith('#') ? n.color : '#' + n.color;
+        const label = zoneLabelGeneric(n.description);
+        zoneByPos[r.basePos] = {color, label};
+        if(!seen.has(label)){ seen.add(label); legend.push({color, label}); }
+      }
+    });
+    return {zoneByPos, legend};
+  }
+
+  // ---------- jogos de hoje entrando na tabela ----------
+  // A tabela oficial só conta jogo encerrado. Guardamos quantos jogos cada time tinha antes da
+  // partida de hoje (gpPre); enquanto a ESPN não somar o jogo, a página soma o placar atual.
+  const gpKey = () => `bl_gppre_${S.league}_${S.todayISO}`;
+  function loadGpPre(){ try{ S.gpPre = JSON.parse(safeGet(gpKey(), '{}')) || {}; }catch(e){ S.gpPre = {}; } }
+  function minuteOf(st){
+    if(typeof st.clock === 'number' && st.clock > 0) return Math.floor(st.clock / 60);
+    const m = /^(\d+)/.exec(st.displayClock || '');
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function recordGpPre(){
+    if(!S.base || S.baseLeague !== S.league) return;
+    const byId = {};
+    S.base.forEach(r => { byId[r.id] = r; });
+    let changed = false;
+    S.todayEvents.forEach(ev => {
+      const comp = ev.competitions && ev.competitions[0];
+      if(!comp || !comp.status) return;
+      const t = comp.status.type || {};
+      // só anota antes dos 80' — nesse ponto a tabela oficial com certeza ainda não contou o jogo
+      const seguro = t.state === 'pre' || (t.state === 'in' && minuteOf(comp.status) < 80);
+      if(!seguro) return;
+      (comp.competitors || []).forEach(c => {
+        const id = String(c.team && c.team.id), r = byId[id];
+        if(!r) return;
+        if(S.gpPre[id] === undefined || r.gp < S.gpPre[id]){ S.gpPre[id] = r.gp; changed = true; }
+      });
+    });
+    if(changed) safeSet(gpKey(), JSON.stringify(S.gpPre));
+  }
+  function needsOverlay(t, row){
+    const pre = S.gpPre[row.id];
+    if(t.state === 'in') return !(pre !== undefined && row.gp > pre);
+    if(t.state === 'post' && t.completed) return pre !== undefined && row.gp <= pre;
+    return false;
+  }
+  function computeTable(){
+    const rows = S.base.map(r => Object.assign({}, r, {live:null}));
+    const byId = {};
+    rows.forEach(r => { byId[r.id] = r; });
+    let changed = false;
+    S.todayEvents.forEach(ev => {
+      const comp = ev.competitions && ev.competitions[0];
+      if(!comp || !comp.status) return;
+      const t = comp.status.type || {};
+      const live = t.state === 'in', done = t.state === 'post' && t.completed;
+      if(!live && !done) return;
+      const cs = comp.competitors || [];
+      const home = cs.find(c => c.homeAway === 'home'), away = cs.find(c => c.homeAway === 'away');
+      if(!home || !away) return;
+      const hs = parseInt(home.score, 10) || 0, as = parseInt(away.score, 10) || 0;
+      [[home, hs, as], [away, as, hs]].forEach(([c, gf, ga]) => {
+        const r = byId[String(c.team && c.team.id)];
+        if(!r) return;
+        if(live) r.live = {gf, ga};
+        if(!needsOverlay(t, r)) return;
+        r.gp++; r.gf += gf; r.ga += ga;
+        if(gf > ga){ r.w++; r.pts += 3; } else if(gf === ga){ r.d++; r.pts += 1; } else { r.l++; }
+        changed = true;
+      });
+    });
+    if(changed) rows.sort(cmpLive);
+    rows.forEach((r, i) => { r.pos = i + 1; r.delta = changed ? r.basePos - r.pos : 0; });
+    return rows;
+  }
+
+  // ---------- desenho na tela ----------
+  const lastHTML = new WeakMap();
+  function setHTML(el, html){ if(lastHTML.get(el) !== html){ el.innerHTML = html; lastHTML.set(el, html); } }
+  const goalOn = id => (S.goalUntil[id] || 0) > Date.now();
+  const hhmm = iso => { try{ return new Date(iso).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }catch(e){ return ''; } };
+  const fmtDay = iso => { try{ return new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', {weekday:'short', day:'numeric', month:'short'}); }catch(e){ return iso; } };
+  const selDate = () => dateEl.value || S.todayISO;
+  const tName = c => (c.team && (c.team.shortDisplayName || c.team.displayName || c.team.name)) || '?';
+  const tLogo = c => {
+    const u = c.team && (c.team.logo || (c.team.logos && c.team.logos[0] && c.team.logos[0].href));
+    return u ? `<img src="${esc(u)}" alt="">` : '';
+  };
+  function currentEvents(){
+    const sel = selDate();
+    if(sel === S.todayISO) return S.todayLoaded ? S.todayEvents : null;
+    return S.dateKey === S.league + '|' + sel ? S.dateEvents : null;
+  }
+  function statusOf(ev, comp){
+    const st = comp.status || {}, t = st.type || {};
+    if(t.state === 'in') return t.name === 'STATUS_HALFTIME' ? {cls:'live', txt:'INT'} : {cls:'live', txt: st.displayClock || 'AO VIVO'};
+    if(t.state === 'post'){
+      if(t.completed) return {cls:'fin', txt:'FIM'};
+      if(t.name === 'STATUS_POSTPONED') return {cls:'', txt:'ADIADO'};
+      if(t.name === 'STATUS_CANCELED') return {cls:'', txt:'CANCEL.'};
+      return {cls:'', txt: t.shortDetail || '—'};
+    }
+    return {cls:'', txt: hhmm(ev.date)};
+  }
+
+  function renderMatches(){
+    const evs = currentEvents(), sel = selDate();
+    if(evs === null){
+      matchesSub.textContent = fmtDay(sel);
+      setHTML(matchesBody, '<div class="msg">Carregando jogos…</div>');
+      return;
+    }
+    matchesSub.textContent = `${fmtDay(sel)} · ${evs.length} ${evs.length === 1 ? 'jogo' : 'jogos'}`;
+    if(!evs.length){ setHTML(matchesBody, '<div class="msg">Nenhum jogo nesta data.</div>'); return; }
+    const html = evs.slice().sort((a, b) => new Date(a.date) - new Date(b.date)).map(ev => {
+      const comp = ev.competitions && ev.competitions[0];
+      if(!comp) return '';
+      const cs = comp.competitors || [];
+      const home = cs.find(c => c.homeAway === 'home') || cs[0], away = cs.find(c => c.homeAway === 'away') || cs[1];
+      if(!home || !away) return '';
+      const s = statusOf(ev, comp);
+      const pre = comp.status && comp.status.type && comp.status.type.state === 'pre';
+      const gh = goalOn(String(home.team && home.team.id)), ga = goalOn(String(away.team && away.team.id));
+      const score = pre ? '<div class="sc pre">x</div>' : `<div class="sc">${esc(home.score)}<i>x</i>${esc(away.score)}</div>`;
+      return `<div class="match${s.cls === 'live' ? ' live' : ''}${gh || ga ? ' goal' : ''}">` +
+        `<div class="st ${s.cls}">${esc(s.txt)}</div>` +
+        `<div class="tm h"><span>${esc(tName(home))}</span>${gh ? '<b class="gtag">GOL</b>' : ''}${tLogo(home)}</div>` +
+        score +
+        `<div class="tm a">${tLogo(away)}${ga ? '<b class="gtag">GOL</b>' : ''}<span>${esc(tName(away))}</span></div>` +
+        `</div>`;
+    }).join('');
+    setHTML(matchesBody, html);
+  }
+
+  function renderTable(){
+    if(!S.base || S.baseLeague !== S.league){
+      setHTML(tableBody, '<div class="msg">Carregando tabela…</div>');
+      setHTML(legendEl, '');
+      return;
+    }
+    if(!S.base.length){
+      setHTML(tableBody, '<div class="msg">Tabela indisponível para esta competição.</div>');
+      setHTML(legendEl, '');
+      return;
+    }
+    const html = computeTable().map(r => {
+      const z = isGremio(r.name) ? GREMIO_ZONE : S.zoneByPos[r.pos];
+      const posStyle = z ? ` style="background:${esc(z.color)};color:var(--ink)"` : '';
+      const dl = r.delta > 0 ? `<div class="dl up">▲${r.delta}</div>` : r.delta < 0 ? `<div class="dl dn">▼${-r.delta}</div>` : '<div class="dl"></div>';
+      const lv = r.live ? `<span class="lv ${r.live.gf > r.live.ga ? 'w' : r.live.gf === r.live.ga ? 'd' : 'l'}">${r.live.gf}-${r.live.ga}</span>` : '';
+      const sg = r.gf - r.ga;
+      return `<div class="tr trow${goalOn(r.id) ? ' goal' : ''}">` +
+        `<div class="n"><span class="pos"${posStyle}>${r.pos}</span></div>${dl}` +
+        `<div class="team">${r.logo ? `<img src="${esc(r.logo)}" alt="">` : ''}<span class="nm">${esc(r.name)}</span>${lv}</div>` +
+        `<div class="n pts">${r.pts}</div><div class="n">${r.gp}</div><div class="n win">${r.w}</div><div class="n draw">${r.d}</div><div class="n lose">${r.l}</div>` +
+        `<div class="n">${r.gf}</div><div class="n">${r.ga}</div><div class="n">${sg > 0 ? '+' + sg : sg}</div>` +
+        `</div>`;
+    }).join('');
+    setHTML(tableBody, html);
+    setHTML(legendEl, S.legend.map(z => `<span><b style="background:${esc(z.color)}"></b>${esc(z.label)}</span>`).join(''));
+  }
+
+  function renderStatus(){
+    const live = S.todayEvents.filter(ev => {
+      const c = ev.competitions && ev.competitions[0];
+      return c && c.status && c.status.type && c.status.type.state === 'in';
+    }).length;
+    liveCountEl.textContent = `${live} ${live === 1 ? 'jogo ao vivo' : 'jogos ao vivo'}`;
+    liveDotEl.classList.toggle('on', live > 0);
+    if(S.lastOk){
+      const t = new Date(S.lastOk).toLocaleTimeString('pt-BR');
+      const stale = Date.now() - S.lastOk > 6000;
+      updEl.textContent = stale ? `sem conexão desde ${t} — tentando…` : `atualizado às ${t}`;
+      updEl.classList.toggle('off', stale);
+    }else if(S.fails > 2){
+      updEl.textContent = 'sem conexão — tentando…';
+      updEl.classList.add('off');
+    }
+  }
+  function renderAll(){ renderStatus(); renderMatches(); renderTable(); }
+
+  // ---------- alertas ao vivo (toasts + som) ----------
+  function pushAlert(type, title, detail, ms){
+    ms = ms || (type === 'gol' ? 7000 : 5000);
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.innerHTML = `<div class="tt">${esc(title)}</div><div class="dd">${esc(detail)}</div><div class="bar" style="animation-duration:${ms}ms"></div>`;
+    el.addEventListener('click', () => el.remove());
+    alertsEl.appendChild(el);
+    while(alertsEl.children.length > 5) alertsEl.removeChild(alertsEl.firstChild);
+    setTimeout(() => { if(el.parentNode) el.remove(); }, ms);
+  }
+  let audioCtx = null;
+  function ensureAudio(){
+    if(!audioCtx){ try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+    else if(audioCtx.state === 'suspended'){ audioCtx.resume().catch(() => {}); }
+    return audioCtx;
+  }
+  function beep(kind){
+    if(!S.sound) return;
+    const ctx = ensureAudio();
+    if(!ctx) return;
+    const seq = kind === 'gol' ? [880, 1175] : kind === 'inicio' ? [660] : [440];
+    let t = ctx.currentTime;
+    seq.forEach(freq => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.24);
+      t += 0.16;
+    });
+  }
+
+  function detectGoals(events){
+    const now = Date.now();
+    events.forEach(ev => {
+      const comp = ev.competitions && ev.competitions[0];
+      if(!comp) return;
+      const state = comp.status && comp.status.type && comp.status.type.state;
+      const cs = comp.competitors || [];
+      const home = cs.find(c => c.homeAway === 'home'), away = cs.find(c => c.homeAway === 'away');
+      if(!home || !away) return;
+      const hs = parseInt(home.score, 10) || 0, as = parseInt(away.score, 10) || 0;
+      [[home, hs], [away, as]].forEach(([c, sc]) => {
+        const id = String(c.team && c.team.id), key = ev.id + ':' + id;
+        const prev = S.prevScores[key];
+        if(prev !== undefined && sc > prev && state !== 'pre'){
+          S.goalUntil[id] = now + GOAL_MS;
+          pushAlert('gol', `GOL! ${tName(c)}`, `${tName(home)} ${hs}-${as} ${tName(away)}`);
+          beep('gol');
+        }
+        S.prevScores[key] = sc;
+      });
+    });
+  }
+  function detectMatchEvents(events){
+    events.forEach(ev => {
+      const comp = ev.competitions && ev.competitions[0];
+      if(!comp || !comp.status) return;
+      const t = comp.status.type || {};
+      const cs = comp.competitors || [];
+      const home = cs.find(c => c.homeAway === 'home'), away = cs.find(c => c.homeAway === 'away');
+      if(!home || !away) return;
+      const label = `${tName(home)} x ${tName(away)}`;
+      const prev = S.matchState[ev.id];
+      if(prev === undefined){
+        // jogo já estava em andamento/encerrado quando a página abriu: só registra, sem alertar
+        S.matchState[ev.id] = {state: t.state, completed: !!t.completed};
+        return;
+      }
+      if(prev.state !== 'in' && t.state === 'in'){
+        pushAlert('inicio', 'Começou!', label);
+        beep('inicio');
+      }else if(!prev.completed && t.state === 'post' && t.completed){
+        const hs = parseInt(home.score, 10) || 0, as = parseInt(away.score, 10) || 0;
+        pushAlert('fim', 'Fim de jogo', `${tName(home)} ${hs}-${as} ${tName(away)}`);
+        beep('fim');
+      }
+      S.matchState[ev.id] = {state: t.state, completed: !!t.completed};
+    });
+  }
+
+  // ---------- consultas (rodam no seu navegador; não usam o Claude) ----------
+  let busyScores = false, busyStand = false;
+  async function pollScores(){
+    if(busyScores) return;
+    busyScores = true;
+    try{
+      const today = espnTodayISO();
+      if(today !== S.todayISO){
+        const following = dateEl.value === S.todayISO;
+        S.todayISO = today; S.todayEvents = []; S.todayLoaded = false; S.prevScores = {}; S.matchState = {};
+        loadGpPre();
+        if(following) dateEl.value = today;
+      }
+      const lg = S.league;
+      const data = await getJSON(sbUrl(lg, S.todayISO));
+      if(lg !== S.league) return;
+      S.todayEvents = (data && data.events) || [];
+      S.todayLoaded = true;
+      detectMatchEvents(S.todayEvents);
+      detectGoals(S.todayEvents);
+      recordGpPre();
+      S.lastOk = Date.now(); S.fails = 0;
+
+      const sel = selDate();
+      if(sel !== S.todayISO){
+        const key = lg + '|' + sel;
+        if(S.dateKey !== key || Date.now() - S.dateFetchedAt > OTHER_DATE_MS){
+          try{
+            const d2 = await getJSON(sbUrl(lg, sel));
+            if(lg === S.league && sel === selDate()){ S.dateEvents = (d2 && d2.events) || []; S.dateKey = key; S.dateFetchedAt = Date.now(); }
+          }catch(e){ /* tenta de novo no próximo ciclo */ }
+        }
+      }
+    }catch(e){
+      S.fails++;
+    }finally{
+      busyScores = false;
+      renderAll();
+    }
+  }
+  async function pollStandings(){
+    if(busyStand) return;
+    busyStand = true;
+    S.standAttempt = Date.now();
+    try{
+      const lg = S.league;
+      const data = await getJSON(standUrl(lg));
+      if(lg !== S.league) return;
+      const rows = parseStandings(data);
+      S.base = rows; S.baseLeague = lg;
+      const z = buildZones(rows, lg);
+      S.zoneByPos = z.zoneByPos; S.legend = z.legend;
+      recordGpPre();
+    }catch(e){
+      /* mantém a última tabela que deu certo */
+    }finally{
+      busyStand = false;
+      renderAll();
+    }
+  }
+
+  // ---------- controles ----------
+  leagueEl.addEventListener('change', () => {
+    S.league = leagueEl.value;
+    safeSet('bl_league', S.league);
+    S.base = null; S.baseLeague = null; S.zoneByPos = {}; S.legend = [];
+    S.todayEvents = []; S.todayLoaded = false; S.dateEvents = []; S.dateKey = null;
+    S.prevScores = {}; S.goalUntil = {}; S.matchState = {};
+    loadGpPre();
+    renderAll();
+    pollStandings();
+    pollScores();
+  });
+  dateEl.addEventListener('change', () => { S.dateKey = null; renderAll(); pollScores(); });
+  todayBtn.addEventListener('click', () => { dateEl.value = S.todayISO; S.dateKey = null; renderAll(); pollScores(); });
+  function syncSoundBtn(){
+    soundBtn.textContent = S.sound ? '🔔' : '🔕';
+    soundBtn.classList.toggle('active', S.sound);
+    soundBtn.title = S.sound ? 'Som dos alertas: ativado' : 'Som dos alertas: desativado';
+  }
+  soundBtn.addEventListener('click', () => {
+    S.sound = !S.sound;
+    safeSet('bl_sound', S.sound ? '1' : '0');
+    syncSoundBtn();
+    if(S.sound){ ensureAudio(); beep('inicio'); }
+  });
+
+  // ---------- início ----------
+  const LEAGUE_CODES = ['bra.1', 'bra.2', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'por.1', 'uefa.champions', 'uefa.europa', 'conmebol.libertadores', 'conmebol.sudamericana'];
+  const savedLeague = safeGet('bl_league', 'bra.1');
+  S.league = LEAGUE_CODES.includes(savedLeague) ? savedLeague : 'bra.1';
+  leagueEl.value = S.league;
+  dateEl.value = S.todayISO;
+  S.sound = safeGet('bl_sound', '0') === '1';
+  syncSoundBtn();
+  loadGpPre();
+  renderAll();
+  pollStandings();
+  pollScores();
+  setInterval(pollScores, SCORE_MS);
+  setInterval(() => {
+    const ready = S.base && S.baseLeague === S.league;
+    if(Date.now() - S.standAttempt >= (ready ? STAND_MS : 2500)) pollStandings();
+  }, 1000);
+})();
+</script>
+</body>
+</html>
