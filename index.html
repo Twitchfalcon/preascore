@@ -36,6 +36,7 @@ html,body{height:100%;margin:0}
 body{height:100vh;overflow:hidden;display:flex;flex-direction:column;color:var(--text);font-family:var(--font-b);background:var(--bg)}
 @keyframes pulse{50%{opacity:.3}}
 @keyframes goalFlash{50%{background:rgba(255,59,48,.22)}}
+@keyframes goalFlashFixo{50%{background:#401512}}
 @keyframes toastIn{from{transform:translateX(24px);opacity:0}to{transform:translateX(0);opacity:1}}
 @keyframes shrink{from{width:100%}to{width:0%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -130,8 +131,33 @@ body{height:100vh;overflow:hidden;display:flex;flex-direction:column;color:var(-
   .topbar{flex-wrap:wrap}
   .controls{margin-left:0;flex-wrap:wrap}
   .main{grid-template-columns:minmax(0,1fr)}
-  .match{flex:0 0 58px}
-  .trow{flex:0 0 32px}
+  .match{flex:0 0 58px;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);column-gap:8px;padding:0 8px;font-size:13px}
+  .st{min-width:4.6em;text-align:center;padding:3px 4px}
+  .sc{min-width:1.9em}
+  .tm{position:relative;align-self:stretch}
+  .tm .gtag{position:absolute;top:2px;line-height:1.1;font-size:9px}
+  .tm.h .gtag{right:0}
+  .tm.a .gtag{left:0}
+  .sc.pre{min-width:2.9em}
+  .tm span{white-space:normal;line-height:1.2;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  /* tabela: posição e time ficam fixos à esquerda; o resto rola para o lado com o dedo */
+  .tblpanel{position:relative}
+  .tblpanel .phead{flex-wrap:wrap;gap:4px 10px}
+  .legend{flex-wrap:wrap;gap:3px 10px}
+  .tbl{--team:clamp(140px,42vw,300px);padding:0 0 6px;font-size:14px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .tbl::-webkit-scrollbar{display:none}
+  .tr{--row:var(--panel);grid-template-columns:34px 24px var(--team) repeat(8,minmax(42px,1fr));column-gap:0;padding:0;min-width:calc(58px + var(--team) + 336px)}
+  .trow{flex:0 0 40px;border-left:0}
+  .trow:nth-child(even){--row:#101010;background:var(--row)}
+  .tr>:nth-child(-n+3){position:sticky;z-index:1;align-self:stretch;display:flex;align-items:center;justify-content:center;background:var(--row)}
+  .tr>:nth-child(1){left:0}
+  .tr>:nth-child(2){left:34px}
+  .tr>:nth-child(3){left:58px;justify-content:flex-start;padding-right:8px;border-right:1px solid var(--line)}
+  .trow.goal>:nth-child(-n+3){animation:goalFlashFixo .7s ease-in-out 8}
+  .team .nm{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  /* sombra na direita: avisa que tem mais colunas; some quando chega no fim */
+  .tblpanel::after{content:'';position:absolute;right:0;bottom:0;width:26px;height:var(--fade-h,0);background:linear-gradient(90deg,transparent,rgba(0,0,0,.85));pointer-events:none;z-index:2;opacity:0;transition:opacity .15s}
+  .tblpanel.more::after{opacity:1}
   .alerts{width:calc(100% - 28px);max-width:320px}
 }
 </style>
@@ -193,9 +219,9 @@ body{height:100vh;overflow:hidden;display:flex;flex-direction:column;color:var(-
     <div class="mlist" id="matchesBody"><div class="msg">Carregando jogos…</div></div>
   </section>
 
-  <section class="panel">
+  <section class="panel tblpanel" id="tablePanel">
     <div class="phead"><h2>Classificação ao vivo</h2><div class="legend" id="legend"></div></div>
-    <div class="tbl">
+    <div class="tbl" id="tableScroll" tabindex="0" role="region" aria-label="Classificação, role para o lado para ver todas as colunas">
       <div class="tr th"><div>#</div><div></div><div class="tl">Time</div><div>P</div><div>J</div><div>V</div><div>E</div><div>D</div><div>GP</div><div>GC</div><div>SG</div></div>
       <div class="tbody" id="tableBody"><div class="msg">Carregando tabela…</div></div>
     </div>
@@ -674,6 +700,16 @@ body{height:100vh;overflow:hidden;display:flex;flex-direction:column;color:var(-
     syncSoundBtn();
     if(S.sound){ ensureAudio(); beep('inicio'); }
   });
+
+  // ---------- tabela no celular: mostra a sombra enquanto houver colunas à direita ----------
+  const tableScroll = $('tableScroll'), tablePanel = $('tablePanel');
+  function syncTableFade(){
+    tablePanel.style.setProperty('--fade-h', tableScroll.offsetHeight + 'px');
+    tablePanel.classList.toggle('more', tableScroll.scrollLeft + tableScroll.clientWidth < tableScroll.scrollWidth - 4);
+  }
+  tableScroll.addEventListener('scroll', syncTableFade, {passive:true});
+  if(window.ResizeObserver) new ResizeObserver(syncTableFade).observe(tableScroll);
+  else window.addEventListener('resize', syncTableFade);
 
   // ---------- início ----------
   const LEAGUE_CODES = ['bra.1', 'bra.2', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'por.1', 'uefa.champions', 'uefa.europa', 'conmebol.libertadores', 'conmebol.sudamericana'];
